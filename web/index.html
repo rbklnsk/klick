@@ -1,0 +1,1304 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Klick">
+  <meta name="theme-color" content="#000000">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <title>Klick – Pebble Kamera</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --glass: rgba(16, 22, 36, 0.72);
+      --border: rgba(255, 255, 255, 0.16);
+      --accent: #38bdf8;
+      --live: #4ade80;
+      --warn: #fbbf24;
+      --err: #fb7185;
+      --text: #ffffff;
+      --muted: rgba(255, 255, 255, 0.68);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Fullscreen Live Viewfinder */
+    .stage {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #000;
+    }
+    #video.mirror { transform: scaleX(-1); }
+
+    /* Top Floating Bar */
+    .top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: calc(env(safe-area-inset-top, 12px) + 10px) 14px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0) 100%);
+      z-index: 10;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--warn);
+      flex-shrink: 0;
+    }
+    .dot.live { background: var(--live); box-shadow: 0 0 8px rgba(74, 222, 128, 0.8); }
+    .dot.err { background: var(--err); }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--glass);
+      color: var(--text);
+      border-radius: 999px;
+      height: 36px;
+      min-width: 36px;
+      padding: 0 11px;
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      cursor: pointer;
+    }
+    .icon-btn.active { border-color: var(--accent); color: var(--accent); }
+
+    /* Mini Pebble Viewfinder PIP (shows exact dithered output sent to watch!) */
+    .pebble-pip {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 12px) + 60px);
+      right: 14px;
+      z-index: 10;
+      background: rgba(8, 12, 22, 0.86);
+      border: 2px solid rgba(56, 189, 248, 0.55);
+      border-radius: 16px;
+      padding: 6px;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .pebble-pip.visible { display: flex; }
+    #pipCanvas {
+      width: 76px;
+      height: 76px;
+      border-radius: 12px;
+      image-rendering: pixelated;
+      background: #000;
+    }
+    .pip-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: #bae6fd;
+    }
+
+    /* Countdown Overlay */
+    .countdown-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.32);
+      z-index: 25;
+      pointer-events: none;
+    }
+    .countdown-overlay.visible { display: flex; }
+    .countdown-ring {
+      width: 180px;
+      height: 180px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.62);
+      border: 5px solid var(--warn);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 96px;
+      font-weight: 800;
+      color: #fff;
+      box-shadow: 0 0 40px rgba(251, 191, 36, 0.45);
+    }
+
+    /* Shutter Flash */
+    .flash-overlay {
+      position: fixed;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 30;
+      transition: opacity 0.14s ease-out;
+    }
+    .flash-overlay.flash { opacity: 0.95; transition: none; }
+
+    /* Bottom Controls Dock */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 18px 20px calc(env(safe-area-inset-bottom, 16px) + 18px);
+      background: linear-gradient(0deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.42) 72%, rgba(0, 0, 0, 0) 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 15;
+    }
+    .save-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: rgba(14, 165, 233, 0.22);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .save-banner.visible { display: flex; }
+    .save-banner span { font-size: 13.5px; font-weight: 600; }
+    .save-banner button {
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      padding: 8px 13px;
+      background: var(--accent);
+      color: #061220;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .dock {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      max-width: 420px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .thumb-btn {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+      padding: 0;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .thumb-count {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      min-width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #061220;
+      font-size: 12px;
+      font-weight: 800;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 0 5px;
+    }
+    .thumb-count.visible { display: flex; }
+
+    .shutter-btn {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      border: 4px solid #fff;
+      background: transparent;
+      padding: 5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .shutter-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.08s ease;
+    }
+    .shutter-btn:active .shutter-inner { transform: scale(0.88); }
+
+    .flip-btn {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--glass);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    /* Modals (Onboarding / Camera Permission / Gallery) */
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 10, 20, 0.94);
+      z-index: 40;
+      display: none;
+      flex-direction: column;
+      padding: calc(env(safe-area-inset-top, 16px) + 16px) 18px calc(env(safe-area-inset-bottom, 16px) + 18px);
+      overflow-y: auto;
+    }
+    .modal.visible { display: flex; }
+    .modal-card {
+      max-width: 460px;
+      width: 100%;
+      margin: auto;
+      background: #141d34;
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px 18px;
+    }
+    .modal-card h2 { margin: 0 0 8px; font-size: 21px; }
+    .modal-card p { margin: 0 0 14px; font-size: 14px; color: #cbd5e1; line-height: 1.5; }
+    .modal-card input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.4);
+      color: #fff;
+      font-size: 14px;
+      margin-bottom: 12px;
+    }
+    .btn-primary {
+      width: 100%;
+      appearance: none;
+      border: 0;
+      border-radius: 14px;
+      padding: 14px;
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-secondary {
+      appearance: none;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 14px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Gallery Sheet */
+    .gal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .gal-head h2 { margin: 0; font-size: 20px; }
+    .gal-actions {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .gal-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 10px;
+    }
+    .gal-item {
+      position: relative;
+      aspect-ratio: 3 / 4;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0f172a;
+    }
+    .gal-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gal-del {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 0;
+      background: rgba(0, 0, 0, 0.72);
+      color: #fff;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .toast {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 12px) + 58px);
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 50;
+      display: none;
+    }
+    .toast.visible { display: block; }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <video id="video" autoplay playsinline muted></video>
+  </div>
+
+  <div class="top-bar">
+    <div class="pill" id="connPill">
+      <span class="dot" id="connDot"></span>
+      <span id="connText">Verbinde...</span>
+      <span id="pairCodeText" style="opacity:0.75;font-family:ui-monospace,monospace;"></span>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn active" id="pipBtn" type="button" title="Pebble-Vorschau ein/aus">⌚</button>
+      <button class="icon-btn active" id="soundBtn" type="button" title="Ton ein/aus">🔊</button>
+      <button class="icon-btn" id="pairBtn" type="button" title="Pairing ändern">🔑</button>
+    </div>
+  </div>
+
+  <div class="pebble-pip" id="pebblePip">
+    <canvas id="pipCanvas" width="64" height="64"></canvas>
+    <span class="pip-label" id="pipLabel">PEBBLE LIVE</span>
+  </div>
+
+  <div class="countdown-overlay" id="cdOverlay">
+    <div class="countdown-ring" id="cdNumber">3</div>
+  </div>
+
+  <div class="flash-overlay" id="flashOverlay"></div>
+  <div class="toast" id="toast"></div>
+
+  <div class="bottom-bar">
+    <div class="save-banner" id="saveBanner">
+      <span id="saveBannerText">1 Foto bereit</span>
+      <button id="quickSaveBtn" type="button">In Fotos sichern</button>
+    </div>
+    <div class="dock">
+      <div style="position:relative;">
+        <button class="thumb-btn" id="galleryBtn" type="button" aria-label="Galerie">
+          <span id="thumbEmpty">0</span>
+          <img id="thumbImg" alt="" style="display:none;">
+        </button>
+        <span class="thumb-count" id="thumbCount">0</span>
+      </div>
+      <button class="shutter-btn" id="shutterBtn" type="button" aria-label="Foto auslösen">
+        <span class="shutter-inner"></span>
+      </button>
+      <button class="flip-btn" id="flipBtn" type="button" aria-label="Kamera wechseln">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 7h-4l-1.5-2h-5L8 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/>
+          <path d="M9 13a3 3 0 0 1 5.2-2l.8.8"/>
+          <path d="M15 14a3 3 0 0 1-5.2 2l-.8-.8"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Camera Permission / Pairing Onboarding Modal -->
+  <div class="modal" id="setupModal">
+    <div class="modal-card">
+      <h2 id="setupTitle">Klick – Pebble Kamera</h2>
+      <p id="setupDesc">
+        Öffne diesen Link über die Einstellungen der <b>Klick</b> Pebble-App (<i>Kamera in Safari öffnen</i>), oder füge deinen Pairing-Link hier ein.
+      </p>
+      <div id="pairInputWrap">
+        <input type="text" id="pairInput" placeholder="Pairing-Link (#k=...) oder geheimer Schlüssel">
+      </div>
+      <button class="btn-primary" id="startCamBtn" type="button">Kamera starten &amp; verbinden</button>
+      <p id="setupErr" style="color:#fb7185;margin-top:10px;min-height:18px;"></p>
+    </div>
+  </div>
+
+  <!-- Multi-Shot Gallery Modal -->
+  <div class="modal" id="galleryModal">
+    <div class="gal-head">
+      <h2 id="galTitle">Aufnahmen (0)</h2>
+      <button class="btn-secondary" id="closeGalBtn" type="button">Schließen</button>
+    </div>
+    <div class="gal-actions">
+      <button class="btn-primary" style="flex:1;" id="shareAllBtn" type="button">Alle in Apple Fotos sichern</button>
+      <button class="btn-secondary" id="clearAllBtn" type="button">Leeren</button>
+    </div>
+    <div class="gal-grid" id="galGrid"></div>
+  </div>
+
+  <script src="./e2ee.js"></script>
+  <script src="./mqtt.js"></script>
+  <script src="./dither.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var STORE_KEY = 'klick_web_cfg_v1';
+      var DB_NAME = 'klick_photos_db_v1';
+      var DB_STORE = 'photos';
+      var DEFAULT_BROKERS = [
+        'wss://broker.emqx.io:8084/mqtt',
+        'wss://broker.hivemq.com:8884/mqtt'
+      ];
+
+      var PKT_CTRL  = 0x01;
+      var PKT_FRAME = 0x02;
+
+      var els = {
+        video: document.getElementById('video'),
+        connDot: document.getElementById('connDot'),
+        connText: document.getElementById('connText'),
+        pairCodeText: document.getElementById('pairCodeText'),
+        pipBtn: document.getElementById('pipBtn'),
+        soundBtn: document.getElementById('soundBtn'),
+        pairBtn: document.getElementById('pairBtn'),
+        pebblePip: document.getElementById('pebblePip'),
+        pipCanvas: document.getElementById('pipCanvas'),
+        pipLabel: document.getElementById('pipLabel'),
+        cdOverlay: document.getElementById('cdOverlay'),
+        cdNumber: document.getElementById('cdNumber'),
+        flashOverlay: document.getElementById('flashOverlay'),
+        toast: document.getElementById('toast'),
+        saveBanner: document.getElementById('saveBanner'),
+        saveBannerText: document.getElementById('saveBannerText'),
+        quickSaveBtn: document.getElementById('quickSaveBtn'),
+        galleryBtn: document.getElementById('galleryBtn'),
+        thumbEmpty: document.getElementById('thumbEmpty'),
+        thumbImg: document.getElementById('thumbImg'),
+        thumbCount: document.getElementById('thumbCount'),
+        shutterBtn: document.getElementById('shutterBtn'),
+        flipBtn: document.getElementById('flipBtn'),
+        setupModal: document.getElementById('setupModal'),
+        setupDesc: document.getElementById('setupDesc'),
+        pairInputWrap: document.getElementById('pairInputWrap'),
+        pairInput: document.getElementById('pairInput'),
+        startCamBtn: document.getElementById('startCamBtn'),
+        setupErr: document.getElementById('setupErr'),
+        galleryModal: document.getElementById('galleryModal'),
+        galTitle: document.getElementById('galTitle'),
+        closeGalBtn: document.getElementById('closeGalBtn'),
+        shareAllBtn: document.getElementById('shareAllBtn'),
+        clearAllBtn: document.getElementById('clearAllBtn'),
+        galGrid: document.getElementById('galGrid')
+      };
+
+      var cfg = { secret: '', brokerMode: 'auto' };
+      var channel = null;
+      var mqttClient = null;
+      var mediaStream = null;
+      var wakeLock = null;
+      var audioCtx = null;
+
+      var facing = 0; // 0 = rear ('environment'), 1 = front ('user')
+      var soundEnabled = true;
+      var pipEnabled = true;
+      var cameraActive = false;
+      var relayConnected = false;
+      var watchConnected = false;
+      var lastWatchSeenMs = 0;
+
+      var watchCaps = {
+        w: 260,
+        h: 260,
+        isColor: true,
+        previewMode: 3 // PAL4
+      };
+
+      // Live viewfinder pacing
+      var frameSeq = 0;
+      var awaitingAck = false;
+      var lastFrameSentMs = 0;
+      var frameLoopTimer = null;
+      var heartbeatTimer = null;
+      var cdHideTimer = null;
+      var toastTimer = null;
+
+      // Offscreen canvases (reused to avoid GC pressure)
+      var sampleCanvas = document.createElement('canvas');
+      var sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+      var captureCanvas = document.createElement('canvas');
+      var captureCtx = captureCanvas.getContext('2d');
+      var pipCtx = els.pipCanvas.getContext('2d');
+
+      // Photos gallery stored in IndexedDB
+      var db = null;
+      var photos = []; // [{ id, ts, blob, url, name }]
+
+      // ======================================================================
+      // Helpers: Toast, Audio, WakeLock
+      // ======================================================================
+
+      function showToast(text, ms) {
+        els.toast.textContent = text;
+        els.toast.classList.add('visible');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          els.toast.classList.remove('visible');
+        }, ms || 2200);
+      }
+
+      function playTone(freq, durMs, gainVal) {
+        if (!soundEnabled) return;
+        try {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          var osc = audioCtx.createOscillator();
+          var gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(gainVal || 0.14, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durMs / 1000);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + durMs / 1000);
+        } catch (e) {}
+      }
+
+      function requestWakeLock() {
+        if (!('wakeLock' in navigator) || !navigator.wakeLock) return;
+        navigator.wakeLock.request('screen').then(function (lock) {
+          wakeLock = lock;
+          wakeLock.addEventListener('release', function () { wakeLock = null; });
+        }).catch(function () {});
+      }
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && cameraActive) {
+          requestWakeLock();
+        }
+      });
+
+      // ======================================================================
+      // IndexedDB Multi-Shot Photo Storage
+      // ======================================================================
+
+      function openDb() {
+        return new Promise(function (resolve) {
+          if (!window.indexedDB) { resolve(null); return; }
+          var req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = function (ev) {
+            var d = ev.target.result;
+            if (!d.objectStoreNames.contains(DB_STORE)) {
+              d.createObjectStore(DB_STORE, { keyPath: 'id', autoIncrement: true });
+            }
+          };
+          req.onsuccess = function (ev) {
+            db = ev.target.result;
+            loadPhotos().then(function () { resolve(db); });
+          };
+          req.onerror = function () { resolve(null); };
+        });
+      }
+
+      function loadPhotos() {
+        return new Promise(function (resolve) {
+          if (!db) { resolve(); return; }
+          var tx = db.transaction(DB_STORE, 'readonly');
+          var req = tx.objectStore(DB_STORE).getAll();
+          req.onsuccess = function () {
+            photos.forEach(function (p) { if (p.url) URL.revokeObjectURL(p.url); });
+            var rows = req.result || [];
+            photos = rows.map(function (r) {
+              return {
+                id: r.id,
+                ts: r.ts,
+                name: r.name,
+                blob: r.blob,
+                url: URL.createObjectURL(r.blob)
+              };
+            }).reverse();
+            renderGalleryIndicators();
+            resolve();
+          };
+          req.onerror = function () { resolve(); };
+        });
+      }
+
+      function savePhotoBlob(blob) {
+        var now = new Date();
+        function p2(n) { return n < 10 ? '0' + n : String(n); }
+        var name = 'Klick_' + now.getFullYear() + p2(now.getMonth() + 1) + p2(now.getDate()) +
+          '_' + p2(now.getHours()) + p2(now.getMinutes()) + p2(now.getSeconds()) + '.jpg';
+
+        return new Promise(function (resolve) {
+          var entry = { ts: Date.now(), name: name, blob: blob };
+          if (!db) {
+            entry.id = Date.now();
+            entry.url = URL.createObjectURL(blob);
+            photos.unshift(entry);
+            renderGalleryIndicators();
+            resolve(photos.length);
+            return;
+          }
+          var tx = db.transaction(DB_STORE, 'readwrite');
+          var req = tx.objectStore(DB_STORE).add(entry);
+          req.onsuccess = function (ev) {
+            entry.id = ev.target.result;
+            entry.url = URL.createObjectURL(blob);
+            photos.unshift(entry);
+            renderGalleryIndicators();
+            resolve(photos.length);
+          };
+          req.onerror = function () {
+            entry.id = Date.now();
+            entry.url = URL.createObjectURL(blob);
+            photos.unshift(entry);
+            renderGalleryIndicators();
+            resolve(photos.length);
+          };
+        });
+      }
+
+      function deletePhotoById(id) {
+        var idx = photos.findIndex(function (p) { return p.id === id; });
+        if (idx !== -1) {
+          if (photos[idx].url) URL.revokeObjectURL(photos[idx].url);
+          photos.splice(idx, 1);
+        }
+        if (db) {
+          var tx = db.transaction(DB_STORE, 'readwrite');
+          tx.objectStore(DB_STORE).delete(id);
+        }
+        renderGalleryIndicators();
+        renderGalleryModal();
+      }
+
+      function clearAllPhotos() {
+        photos.forEach(function (p) { if (p.url) URL.revokeObjectURL(p.url); });
+        photos = [];
+        if (db) {
+          var tx = db.transaction(DB_STORE, 'readwrite');
+          tx.objectStore(DB_STORE).clear();
+        }
+        renderGalleryIndicators();
+        renderGalleryModal();
+      }
+
+      function renderGalleryIndicators() {
+        var count = photos.length;
+        els.galTitle.textContent = 'Aufnahmen (' + count + ')';
+        els.thumbCount.textContent = String(count);
+        els.thumbCount.classList.toggle('visible', count > 0);
+        if (count > 0) {
+          els.thumbImg.src = photos[0].url;
+          els.thumbImg.style.display = 'block';
+          els.thumbEmpty.style.display = 'none';
+          els.saveBannerText.textContent = count === 1 ? '1 Foto bereit' : (count + ' Fotos bereit');
+          els.saveBanner.classList.add('visible');
+        } else {
+          els.thumbImg.style.display = 'none';
+          els.thumbEmpty.style.display = 'inline';
+          els.saveBanner.classList.remove('visible');
+        }
+      }
+
+      function renderGalleryModal() {
+        els.galGrid.innerHTML = '';
+        photos.forEach(function (p) {
+          var item = document.createElement('div');
+          item.className = 'gal-item';
+          var img = document.createElement('img');
+          img.src = p.url;
+          img.alt = p.name;
+          img.addEventListener('click', function () { sharePhotos([p]); });
+          var del = document.createElement('button');
+          del.className = 'gal-del';
+          del.textContent = '×';
+          del.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            deletePhotoById(p.id);
+          });
+          item.appendChild(img);
+          item.appendChild(del);
+          els.galGrid.appendChild(item);
+        });
+      }
+
+      function sharePhotos(list) {
+        if (!list || list.length === 0) return;
+        var files = list.map(function (p) {
+          return new File([p.blob], p.name, { type: 'image/jpeg', lastModified: p.ts });
+        });
+        // Native iOS Safari Share Sheet -> "X Bilder sichern" directly to Apple Photos!
+        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: files }))) {
+          navigator.share({ files: files, title: 'Klick Fotos' }).then(function () {
+            showToast('Geteilt / in Fotos gesichert');
+          }).catch(function (err) {
+            if (err && err.name === 'AbortError') return;
+            downloadFallback(list);
+          });
+        } else {
+          downloadFallback(list);
+        }
+      }
+
+      function downloadFallback(list) {
+        list.forEach(function (p) {
+          var a = document.createElement('a');
+          a.href = p.url;
+          a.download = p.name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        });
+        showToast(list.length + ' Foto(s) heruntergeladen');
+      }
+
+      // ======================================================================
+      // Pairing & Config Persistence
+      // ======================================================================
+
+      function parsePairingInput(raw) {
+        var str = String(raw || '').trim();
+        if (!str) return null;
+        var hashPart = str.indexOf('#') !== -1 ? str.split('#')[1] : str;
+        var params = {};
+        if (hashPart.indexOf('=') !== -1) {
+          hashPart.split('&').forEach(function (kv) {
+            var idx = kv.indexOf('=');
+            if (idx > 0) {
+              params[decodeURIComponent(kv.slice(0, idx))] = decodeURIComponent(kv.slice(idx + 1));
+            }
+          });
+          if (params.k && params.k.length >= 16) {
+            return { secret: params.k, brokerMode: params.b || 'auto' };
+          }
+        }
+        if (/^[A-Za-z0-9_-]{16,128}$/.test(str)) {
+          return { secret: str, brokerMode: 'auto' };
+        }
+        return null;
+      }
+
+      function loadPairing() {
+        // 1. Check URL fragment first (#k=...)
+        if (window.location.hash && window.location.hash.length > 2) {
+          var fromHash = parsePairingInput(window.location.hash);
+          if (fromHash) {
+            cfg.secret = fromHash.secret;
+            cfg.brokerMode = fromHash.brokerMode;
+            try { localStorage.setItem(STORE_KEY, JSON.stringify(cfg)); } catch (e) {}
+            try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
+            return true;
+          }
+        }
+        // 2. Fallback to saved localStorage key
+        try {
+          var saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+          if (saved && typeof saved.secret === 'string' && saved.secret.length >= 16) {
+            cfg.secret = saved.secret;
+            cfg.brokerMode = saved.brokerMode || 'auto';
+            return true;
+          }
+        } catch (e) {}
+        return false;
+      }
+
+      function updateStatusUi() {
+        if (channel) {
+          els.pairCodeText.textContent = 'ID ' + channel.pairCode;
+        }
+        if (!channel) {
+          els.connDot.className = 'dot err';
+          els.connText.textContent = 'Nicht gekoppelt';
+        } else if (watchConnected) {
+          els.connDot.className = 'dot live';
+          els.connText.textContent = 'Pebble verbunden';
+        } else if (relayConnected) {
+          els.connDot.className = 'dot';
+          els.connText.textContent = 'Warte auf Pebble...';
+        } else {
+          els.connDot.className = 'dot err';
+          els.connText.textContent = 'Verbinde Relay...';
+        }
+        els.pebblePip.classList.toggle('visible', pipEnabled && watchConnected && watchCaps.previewMode !== 0);
+      }
+
+      // ======================================================================
+      // Camera Control (getUserMedia + High-Res Capture)
+      // ======================================================================
+
+      function stopCamera() {
+        cameraActive = false;
+        if (mediaStream) {
+          mediaStream.getTracks().forEach(function (t) { t.stop(); });
+          mediaStream = null;
+        }
+      }
+
+      async function startCamera() {
+        stopCamera();
+        var wantMode = facing === 1 ? 'user' : 'environment';
+        var tries = [
+          { video: { facingMode: { exact: wantMode }, width: { ideal: 4032 }, height: { ideal: 3024 } }, audio: false },
+          { video: { facingMode: { ideal: wantMode }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false },
+          { video: { facingMode: wantMode }, audio: false },
+          { video: true, audio: false }
+        ];
+        var lastErr = null;
+        for (var i = 0; i < tries.length; i++) {
+          try {
+            mediaStream = await navigator.mediaDevices.getUserMedia(tries[i]);
+            break;
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        if (!mediaStream) {
+          throw lastErr || new Error('Kamera konnte nicht gestartet werden.');
+        }
+
+        els.video.srcObject = mediaStream;
+        els.video.classList.toggle('mirror', facing === 1);
+        await els.video.play();
+        cameraActive = true;
+        requestWakeLock();
+        sendCtrlToWatch({ t: 'cam_hello', facing: facing, shots: photos.length });
+        startFrameLoop();
+      }
+
+      function showCountdown(sec) {
+        if (sec > 0) {
+          els.cdNumber.textContent = String(sec);
+          els.cdOverlay.classList.add('visible');
+          playTone(sec === 1 ? 1046 : 784, 90, 0.16);
+          if (cdHideTimer) clearTimeout(cdHideTimer);
+          cdHideTimer = setTimeout(function () {
+            els.cdOverlay.classList.remove('visible');
+          }, 2200);
+        } else {
+          els.cdOverlay.classList.remove('visible');
+        }
+      }
+
+      function hideCountdown() {
+        if (cdHideTimer) { clearTimeout(cdHideTimer); cdHideTimer = null; }
+        els.cdOverlay.classList.remove('visible');
+      }
+
+      async function capturePhotoNow() {
+        hideCountdown();
+        if (!cameraActive || !els.video.videoWidth || !els.video.videoHeight) {
+          sendCtrlToWatch({ t: 'capture_err' });
+          showToast('Kamera nicht bereit');
+          return;
+        }
+
+        // Visual flash + crisp shutter click sound
+        els.flashOverlay.classList.add('flash');
+        setTimeout(function () { els.flashOverlay.classList.remove('flash'); }, 80);
+        playTone(1320, 45, 0.22);
+
+        try {
+          var vw = els.video.videoWidth;
+          var vh = els.video.videoHeight;
+          captureCanvas.width = vw;
+          captureCanvas.height = vh;
+          captureCtx.save();
+          if (facing === 1) {
+            captureCtx.translate(vw, 0);
+            captureCtx.scale(-1, 1);
+          }
+          captureCtx.drawImage(els.video, 0, 0, vw, vh);
+          captureCtx.restore();
+
+          var blob = await new Promise(function (resolve, reject) {
+            captureCanvas.toBlob(function (b) {
+              if (b) resolve(b);
+              else reject(new Error('toBlob failed'));
+            }, 'image/jpeg', 0.94);
+          });
+
+          var count = await savePhotoBlob(blob);
+          sendCtrlToWatch({ t: 'captured', shots: count });
+          showToast('Foto #' + count + ' aufgenommen (' + vw + '×' + vh + ')', 2000);
+        } catch (err) {
+          console.error('Capture failed:', err);
+          sendCtrlToWatch({ t: 'capture_err' });
+          showToast('Aufnahme fehlgeschlagen');
+        }
+      }
+
+      // ======================================================================
+      // Live Pebble Viewfinder Streaming (Credit-Based Pacing)
+      // ======================================================================
+
+      function sendNextPreviewFrame() {
+        if (!cameraActive || !relayConnected || !watchConnected) return;
+        if (watchCaps.previewMode === 0) return;
+        if (!els.video.videoWidth || !els.video.videoHeight) return;
+
+        var now = Date.now();
+        if (awaitingAck && (now - lastFrameSentMs) < 1600) return;
+        if ((now - lastFrameSentMs) < 220) return;
+
+        var fmt = watchCaps.isColor ? watchCaps.previewMode : KlickDither.PREVIEW_BW1;
+        if (fmt < 1 || fmt > 3) fmt = watchCaps.isColor ? KlickDither.PREVIEW_PAL4 : KlickDither.PREVIEW_BW1;
+        var dim = (!watchCaps.isColor && fmt === KlickDither.PREVIEW_BW1) ? 72 : 64;
+
+        var vw = els.video.videoWidth;
+        var vh = els.video.videoHeight;
+        var side = Math.min(vw, vh);
+        var sx = Math.floor((vw - side) / 2);
+        var sy = Math.floor((vh - side) / 2);
+
+        sampleCanvas.width = dim;
+        sampleCanvas.height = dim;
+        sampleCtx.save();
+        if (facing === 1) {
+          sampleCtx.translate(dim, 0);
+          sampleCtx.scale(-1, 1);
+        }
+        sampleCtx.drawImage(els.video, sx, sy, side, side, 0, 0, dim, dim);
+        sampleCtx.restore();
+
+        var imgData = sampleCtx.getImageData(0, 0, dim, dim);
+        var encoded = KlickDither.encodeFrame(imgData.data, dim, dim, fmt);
+
+        // Update mini Pebble PIP preview on iPhone screen
+        if (pipEnabled) {
+          els.pipCanvas.width = dim;
+          els.pipCanvas.height = dim;
+          var decoded = KlickDither.decodeToRgba(encoded, fmt, dim, dim);
+          pipCtx.putImageData(new ImageData(decoded, dim, dim), 0, 0);
+          var lbl = fmt === 3 ? '16-COL' : (fmt === 2 ? 'GRAY' : 'B&W');
+          els.pipLabel.textContent = 'PEBBLE ' + lbl;
+        }
+
+        frameSeq = (frameSeq + 1) & 0xff;
+        var plain = new Uint8Array(5 + encoded.length);
+        plain[0] = PKT_FRAME;
+        plain[1] = frameSeq;
+        plain[2] = fmt;
+        plain[3] = dim;
+        plain[4] = dim;
+        plain.set(encoded, 5);
+
+        var sealed = channel.seal(plain);
+        if (mqttClient && mqttClient.publish(channel.topicP2W, sealed)) {
+          awaitingAck = true;
+          lastFrameSentMs = now;
+        }
+      }
+
+      function startFrameLoop() {
+        if (frameLoopTimer) clearInterval(frameLoopTimer);
+        frameLoopTimer = setInterval(sendNextPreviewFrame, 120);
+      }
+
+      // ======================================================================
+      // Encrypted MQTT Relay Connection
+      // ======================================================================
+
+      function selectedBrokers() {
+        if (cfg.brokerMode === 'emqx') return [DEFAULT_BROKERS[0]];
+        if (cfg.brokerMode === 'hivemq') return [DEFAULT_BROKERS[1]];
+        return DEFAULT_BROKERS.slice();
+      }
+
+      function sendCtrlToWatch(obj) {
+        if (!mqttClient || !mqttClient.isConnected() || !channel) return false;
+        var bytes = KlickE2EE.utf8Encode(JSON.stringify(obj));
+        var plain = new Uint8Array(1 + bytes.length);
+        plain[0] = PKT_CTRL;
+        plain.set(bytes, 1);
+        return mqttClient.publish(channel.topicP2W, channel.seal(plain));
+      }
+
+      function handleWatchPacket(topic, payload) {
+        if (!channel) return;
+        var plain = channel.open(payload);
+        if (!plain || plain.length < 2 || plain[0] !== PKT_CTRL) return;
+        var obj;
+        try {
+          obj = JSON.parse(KlickE2EE.utf8Decode(plain.subarray(1)));
+        } catch (e) {
+          return;
+        }
+        if (!obj || typeof obj.t !== 'string') return;
+
+        lastWatchSeenMs = Date.now();
+        var wasConnected = watchConnected;
+        watchConnected = true;
+
+        if (obj.t === 'watch_hello') {
+          if (typeof obj.w === 'number') watchCaps.w = obj.w;
+          if (typeof obj.h === 'number') watchCaps.h = obj.h;
+          watchCaps.isColor = obj.color !== 0;
+          if (typeof obj.previewMode === 'number') watchCaps.previewMode = obj.previewMode;
+          awaitingAck = false;
+          if (typeof obj.facing === 'number' && (obj.facing ? 1 : 0) !== facing && cameraActive) {
+            facing = obj.facing ? 1 : 0;
+            startCamera().catch(function () {});
+          } else {
+            sendCtrlToWatch({ t: 'cam_hello', facing: facing, shots: photos.length });
+          }
+          updateStatusUi();
+        } else if (obj.t === 'watch_ping') {
+          sendCtrlToWatch({ t: 'cam_pong', facing: facing, shots: photos.length });
+          if (!wasConnected) updateStatusUi();
+        } else if (obj.t === 'countdown') {
+          showCountdown(Number(obj.sec || 0));
+        } else if (obj.t === 'cancel') {
+          hideCountdown();
+          showToast('Countdown abgebrochen', 1400);
+        } else if (obj.t === 'capture') {
+          capturePhotoNow();
+        } else if (obj.t === 'flip') {
+          var nextFacing = obj.facing ? 1 : 0;
+          if (nextFacing !== facing) {
+            facing = nextFacing;
+            startCamera().catch(function () {
+              showToast('Kamerawechsel fehlgeschlagen');
+            });
+          } else {
+            sendCtrlToWatch({ t: 'facing', facing: facing });
+          }
+        } else if (obj.t === 'preview_mode') {
+          watchCaps.previewMode = Number(obj.mode || 0);
+          awaitingAck = false;
+          updateStatusUi();
+        } else if (obj.t === 'frame_ack') {
+          awaitingAck = false;
+          // Trigger next frame immediately (respecting min interval)
+          setTimeout(sendNextPreviewFrame, 30);
+        }
+      }
+
+      function connectRelay() {
+        if (!cfg.secret) return;
+        channel = KlickE2EE.deriveChannel(cfg.secret);
+        if (mqttClient) mqttClient.stop();
+
+        relayConnected = false;
+        watchConnected = false;
+        updateStatusUi();
+
+        mqttClient = KlickMQTT.createMqttClient({
+          brokers: selectedBrokers(),
+          clientIdPrefix: 'klick-p',
+          rxTopic: channel.topicW2P,
+          keepAliveSec: 25,
+          onConnect: function () {
+            relayConnected = true;
+            updateStatusUi();
+            if (cameraActive) {
+              sendCtrlToWatch({ t: 'cam_hello', facing: facing, shots: photos.length });
+            }
+          },
+          onDisconnect: function () {
+            relayConnected = false;
+            watchConnected = false;
+            updateStatusUi();
+          },
+          onMessage: handleWatchPacket,
+          onError: function () {
+            updateStatusUi();
+          }
+        });
+        mqttClient.start();
+
+        if (heartbeatTimer) clearInterval(heartbeatTimer);
+        heartbeatTimer = setInterval(function () {
+          if (watchConnected && Date.now() - lastWatchSeenMs > 16000) {
+            watchConnected = false;
+            updateStatusUi();
+          }
+          if (relayConnected && cameraActive) {
+            sendCtrlToWatch({ t: 'cam_pong', facing: facing, shots: photos.length });
+          }
+        }, 4500);
+      }
+
+      // ======================================================================
+      // UI Interactions
+      // ======================================================================
+
+      els.shutterBtn.addEventListener('click', function () {
+        capturePhotoNow();
+      });
+
+      els.flipBtn.addEventListener('click', function () {
+        facing = facing === 0 ? 1 : 0;
+        startCamera().then(function () {
+          sendCtrlToWatch({ t: 'facing', facing: facing });
+        }).catch(function () {
+          showToast('Kamerawechsel fehlgeschlagen');
+        });
+      });
+
+      els.pipBtn.addEventListener('click', function () {
+        pipEnabled = !pipEnabled;
+        els.pipBtn.classList.toggle('active', pipEnabled);
+        updateStatusUi();
+      });
+
+      els.soundBtn.addEventListener('click', function () {
+        soundEnabled = !soundEnabled;
+        els.soundBtn.textContent = soundEnabled ? '🔊' : '🔇';
+        els.soundBtn.classList.toggle('active', soundEnabled);
+      });
+
+      els.pairBtn.addEventListener('click', function () {
+        els.pairInputWrap.style.display = 'block';
+        els.pairInput.value = cfg.secret || '';
+        els.setupErr.textContent = '';
+        els.setupModal.classList.add('visible');
+      });
+
+      els.galleryBtn.addEventListener('click', function () {
+        renderGalleryModal();
+        els.galleryModal.classList.add('visible');
+      });
+
+      els.closeGalBtn.addEventListener('click', function () {
+        els.galleryModal.classList.remove('visible');
+      });
+
+      els.quickSaveBtn.addEventListener('click', function () {
+        sharePhotos(photos);
+      });
+
+      els.shareAllBtn.addEventListener('click', function () {
+        sharePhotos(photos);
+      });
+
+      els.clearAllBtn.addEventListener('click', function () {
+        clearAllPhotos();
+        showToast('Galerie geleert');
+      });
+
+      els.startCamBtn.addEventListener('click', function () {
+        els.setupErr.textContent = '';
+        if (els.pairInput.value.trim()) {
+          var parsed = parsePairingInput(els.pairInput.value);
+          if (!parsed) {
+            els.setupErr.textContent = 'Ungültiger Pairing-Link oder Schlüssel.';
+            return;
+          }
+          cfg.secret = parsed.secret;
+          cfg.brokerMode = parsed.brokerMode;
+          try { localStorage.setItem(STORE_KEY, JSON.stringify(cfg)); } catch (e) {}
+        }
+        if (!cfg.secret) {
+          els.setupErr.textContent = 'Bitte zuerst über die Klick Pebble-Einstellungen öffnen oder Schlüssel einfügen.';
+          return;
+        }
+        connectRelay();
+        startCamera().then(function () {
+          els.setupModal.classList.remove('visible');
+        }).catch(function (err) {
+          els.setupErr.textContent = 'Kamerazugriff fehlgeschlagen: ' + (err && err.message ? err.message : String(err));
+        });
+      });
+
+      window.addEventListener('beforeunload', function () {
+        sendCtrlToWatch({ t: 'cam_bye' });
+        stopCamera();
+      });
+
+      // Boot sequence
+      openDb().then(function () {
+        var hasPairing = loadPairing();
+        if (hasPairing) {
+          connectRelay();
+          // Attempt immediate camera start (works seamlessly if permission was granted)
+          if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+            startCamera().catch(function () {
+              // iOS Safari may require a user tap on first visit
+              els.pairInputWrap.style.display = 'none';
+              els.setupDesc.textContent = 'Gekoppelt mit ID ' + channel.pairCode + '. Tippe unten, um die iPhone-Kamera freizugeben.';
+              els.setupModal.classList.add('visible');
+            });
+          } else {
+            els.pairInputWrap.style.display = 'none';
+            els.setupErr.textContent = 'Kamera-API benötigt HTTPS (in Safari über https:// öffnen).';
+            els.setupModal.classList.add('visible');
+          }
+        } else {
+          els.pairInputWrap.style.display = 'block';
+          els.setupModal.classList.add('visible');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

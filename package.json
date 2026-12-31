@@ -1,0 +1,96 @@
+{
+  "name": "klick",
+  "author": "rbklnsk",
+  "version": "1.0.0",
+  "description": "Remote camera shutter with live viewfinder preview and 3-second countdown for iPhone & Android via an end-to-end encrypted Safari/Web companion.",
+  "license": "MIT",
+  "repository": "https://github.com/rbklnsk/klick",
+  "keywords": [
+    "pebble-app",
+    "camera",
+    "remote",
+    "shutter",
+    "ios",
+    "viewfinder",
+    "preview"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Klick",
+    "uuid": "ca3e6938-82ba-45f6-8f91-4f6b187fbbcc",
+    "sdkVersion": "3",
+    "projectType": "native",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "aplite",
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "capabilities": [
+      "configurable"
+    ],
+    "configPage": "src/config.html",
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "broker.emqx.io"
+          ]
+        },
+        "reason": "Connects your watch to the encrypted Safari camera viewfinder",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "broker.hivemq.com"
+          ]
+        },
+        "reason": "Fallback relay if the primary camera relay is unreachable",
+        "required": false
+      }
+    ],
+    "messageKeys": [
+      "CMD",
+      "VALUE",
+      "FRAME_ID",
+      "CHUNK_IDX",
+      "CHUNK_TOTAL",
+      "FRAME_FMT",
+      "FRAME_W",
+      "FRAME_H",
+      "CHUNK_DATA",
+      "STATUS",
+      "SHOT_COUNT",
+      "CAMERA_FACING",
+      "TIMER_SEC",
+      "PREVIEW_MODE",
+      "WATCH_W",
+      "WATCH_H",
+      "IS_COLOR",
+      "MAX_CHUNK",
+      "PAIR_CODE",
+      "LANG"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "IMAGE_MENU_ICON",
+          "menuIcon": true,
+          "file": "images/menu_icon.png"
+        }
+      ]
+    }
+  }
+}

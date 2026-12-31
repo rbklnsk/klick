@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Klick – Einstellungen</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #151d36;
+      --card2: #1b2646;
+      --accent: #38bdf8;
+      --live: #4ade80;
+      --warn: #fbbf24;
+      --err: #fb7185;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.2);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px 14px 40px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      line-height: 1.45;
+    }
+    .wrap { max-width: 540px; margin: 0 auto; }
+    .hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 18px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #0c2b4e 0%, #151d36 100%);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      margin-bottom: 14px;
+    }
+    .hero-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .logo {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      background: #08203a;
+      border: 2px solid var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .hero h1 { margin: 0; font-size: 21px; letter-spacing: 0.2px; }
+    .hero p { margin: 2px 0 0; font-size: 12.5px; color: #bae6fd; }
+    .lang-switch {
+      display: inline-flex;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+    .lang-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .lang-btn.active { background: var(--accent); color: #081224; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--accent);
+    }
+    .muted { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; }
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .status-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--warn);
+    }
+    .dot.live { background: var(--live); box-shadow: 0 0 10px rgba(74, 222, 128, 0.6); }
+    .dot.err { background: var(--err); }
+    .badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e0f2fe;
+      flex-shrink: 0;
+    }
+    .btn-col { display: flex; flex-direction: column; gap: 10px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    button.action {
+      appearance: none;
+      border: 0;
+      border-radius: 12px;
+      padding: 13px 16px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      flex: 1 1 auto;
+      text-align: center;
+      transition: transform 0.08s ease;
+    }
+    button.action:active { transform: scale(0.98); }
+    button.primary {
+      background: linear-gradient(135deg, #38bdf8 0%, #2563eb 100%);
+      color: #ffffff;
+    }
+    button.secondary {
+      background: var(--card2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.danger {
+      background: rgba(251, 113, 133, 0.14);
+      color: #fecdd3;
+      border: 1px solid rgba(251, 113, 133, 0.35);
+    }
+    .field { margin-bottom: 12px; }
+    .field label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 5px;
+    }
+    input[type="text"], input[type="url"], select {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.35);
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+    }
+    .url-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      word-break: break-all;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      color: #bae6fd;
+      margin-bottom: 10px;
+    }
+    .msg {
+      min-height: 18px;
+      font-size: 13px;
+      margin-top: 8px;
+      color: var(--live);
+    }
+    .msg.err { color: var(--err); }
+    .grid-keys {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 8px 12px;
+      align-items: center;
+      font-size: 13.5px;
+    }
+    .keycap {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 12px;
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+    .e2ee-note {
+      font-size: 12.5px;
+      color: #86efac;
+      background: rgba(74, 222, 128, 0.08);
+      border: 1px solid rgba(74, 222, 128, 0.22);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div class="hero-left">
+        <div class="logo" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+            <path d="M8.5 5h7l1.5 2H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3L8.5 5z" stroke="#38bdf8" stroke-width="1.8" fill="#0f294a"/>
+            <circle cx="12" cy="13.5" r="3.8" stroke="#f8fafc" stroke-width="1.8"/>
+            <circle cx="17.8" cy="10" r="1.1" fill="#fbbf24"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Klick</h1>
+          <p id="subTitle">iPhone Kamera-Auslöser mit Live-Vorschau</p>
+        </div>
+      </div>
+      <div class="lang-switch">
+        <button class="lang-btn" id="btnEn" type="button">EN</button>
+        <button class="lang-btn active" id="btnDe" type="button">DE</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 id="hConn">Kamera verbinden</h2>
+      <div class="status-row">
+        <div class="status-left">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">Verbinde mit Pebble...</span>
+        </div>
+        <span class="badge" id="pairBadge">ID ----</span>
+      </div>
+      <p class="muted" id="pLaunch">
+        Tippe unten, um die Klick Web-Kamera direkt gepairt in Safari zu öffnen. Einmal als Home-Bildschirm-App gespeichert, kannst du sie später jederzeit direkt starten.
+      </p>
+      <div class="btn-col">
+        <button class="action primary" id="openSafariBtn" type="button">Kamera in Safari öffnen</button>
+        <div class="btn-row">
+          <button class="action secondary" id="copyLinkBtn" type="button">Pairing-Link kopieren</button>
+          <button class="action secondary" id="testBtn" type="button">Test-Auslöser</button>
+        </div>
+      </div>
+      <div class="e2ee-note" id="e2eeNote">
+        Ende-zu-Ende-verschlüsselt (ChaCha20 + HMAC-SHA256). Der Schlüssel bleibt im URL-Fragment (#k=...) und wird nie im Klartext übertragen.
+      </div>
+      <div class="msg" id="actionMsg"></div>
+    </div>
+
+    <div class="card">
+      <h2 id="hControls">Steuerung auf der Pebble</h2>
+      <div class="grid-keys" id="keysGrid">
+        <span class="keycap" id="kUp">OBEN</span>
+        <span id="dUp">Countdown wechseln: 3s → 5s → 10s → Sofort</span>
+        <span class="keycap" id="kMid">MITTE</span>
+        <span id="dMid">Foto auslösen (mit 3s Countdown) / Abbrechen</span>
+        <span class="keycap" id="kDn">UNTEN</span>
+        <span id="dDn">Rückkamera ↔ Frontkamera wechseln</span>
+        <span class="keycap" id="kLong">MITTE lang</span>
+        <span id="dLong">Live-Vorschau: Farbe → Grau → S/W → Aus</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 id="hAdv">Erweiterte Einstellungen</h2>
+      <div class="field">
+        <label for="companionUrl" id="lUrl">Safari Web-Kamera URL (HTTPS erforderlich)</label>
+        <input type="url" id="companionUrl" placeholder="https://rbklnsk.github.io/klick/">
+      </div>
+      <div class="field">
+        <label for="brokerMode" id="lBroker">E2EE Relay-Server (MQTT über WSS)</label>
+        <select id="brokerMode">
+          <option value="auto" id="optAuto">Automatisch (EMQX + HiveMQ Failover)</option>
+          <option value="emqx">EMQX (broker.emqx.io)</option>
+          <option value="hivemq">HiveMQ (broker.hivemq.com)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label id="lLink">Aktiver Pairing-Link</label>
+        <div class="url-box" id="pairingUrlBox">–</div>
+      </div>
+      <div class="btn-row">
+        <button class="action secondary" id="saveBtn" type="button">Speichern</button>
+        <button class="action danger" id="rotateBtn" type="button">Neuer Schlüssel</button>
+      </div>
+      <div class="msg" id="saveMsg"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var I18N = {
+        de: {
+          subTitle: 'iPhone Kamera-Auslöser mit Live-Vorschau',
+          hConn: 'Kamera verbinden',
+          pLaunch: 'Tippe unten, um die Klick Web-Kamera direkt gepairt in Safari zu öffnen. Einmal auf dem Home-Bildschirm gesichert, startet sie jederzeit mit 1 Tipp.',
+          openSafari: 'Kamera in Safari öffnen',
+          copyLink: 'Pairing-Link kopieren',
+          testBtn: 'Test-Auslöser',
+          e2eeNote: 'Ende-zu-Ende-verschlüsselt (ChaCha20 + HMAC-SHA256). Der geheime Schlüssel bleibt im URL-Fragment (#k=...) und verlässt dein Gerät nur verschlüsselt.',
+          hControls: 'Steuerung auf der Pebble',
+          kUp: 'OBEN', dUp: 'Countdown wechseln: 3s → 5s → 10s → Sofort',
+          kMid: 'MITTE', dMid: 'Foto auslösen (Standard: 3s Countdown) / Abbrechen',
+          kDn: 'UNTEN', dDn: 'Rückkamera ↔ Frontkamera umschalten',
+          kLong: 'MITTE lang', dLong: 'Live-Vorschau: Farbe → Grau → S/W → Aus',
+          hAdv: 'Erweiterte Einstellungen',
+          lUrl: 'Safari Web-Kamera URL (HTTPS erforderlich)',
+          lBroker: 'E2EE Relay-Server (MQTT über WSS)',
+          optAuto: 'Automatisch (EMQX + HiveMQ Failover)',
+          lLink: 'Aktiver Pairing-Link',
+          saveBtn: 'Speichern',
+          rotateBtn: 'Neuer Schlüssel',
+          stCamReady: 'Safari-Kamera live verbunden',
+          stRelayReady: 'Relay bereit – öffne jetzt die Safari-Kamera',
+          stOffline: 'Verbinde mit Relay...',
+          stNoBridge: 'Bitte über die Pebble App öffnen',
+          copied: 'Pairing-Link kopiert!',
+          copyFail: 'Bitte Link oben manuell kopieren.',
+          saved: 'Einstellungen gespeichert.',
+          rotated: 'Neuer Schlüssel erzeugt – Safari-Link neu öffnen.',
+          testSent: 'Auslöse-Signal an Kamera gesendet!',
+          testNoCam: 'Signal gesendet, aber Safari-Kamera scheint nicht geöffnet.',
+          badUrl: 'Bitte eine gültige https:// URL eingeben.'
+        },
+        en: {
+          subTitle: 'iPhone Camera Shutter with Live Viewfinder',
+          hConn: 'Connect Camera',
+          pLaunch: 'Tap below to open the paired Klick web camera in Safari. Save it to your Home Screen once to launch it with a single tap anytime.',
+          openSafari: 'Open Camera in Safari',
+          copyLink: 'Copy Pairing Link',
+          testBtn: 'Test Shutter',
+          e2eeNote: 'End-to-end encrypted (ChaCha20 + HMAC-SHA256). The secret stays inside the URL fragment (#k=...) and never touches the relay in plaintext.',
+          hControls: 'Watch Controls',
+          kUp: 'UP', dUp: 'Cycle countdown: 3s → 5s → 10s → Instant',
+          kMid: 'SELECT', dMid: 'Take photo (default 3s countdown) / Cancel',
+          kDn: 'DOWN', dDn: 'Flip Rear ↔ Front camera',
+          kLong: 'Hold SELECT', dLong: 'Live preview: Color → Gray → B&W → Off',
+          hAdv: 'Advanced Settings',
+          lUrl: 'Safari Web Camera URL (HTTPS required)',
+          lBroker: 'E2EE Relay Server (MQTT over WSS)',
+          optAuto: 'Automatic (EMQX + HiveMQ failover)',
+          lLink: 'Active Pairing Link',
+          saveBtn: 'Save',
+          rotateBtn: 'Rotate Key',
+          stCamReady: 'Safari camera connected live',
+          stRelayReady: 'Relay ready — open Safari camera now',
+          stOffline: 'Connecting to relay...',
+          stNoBridge: 'Open this page inside the Pebble app',
+          copied: 'Pairing link copied!',
+          copyFail: 'Please copy the link shown below manually.',
+          saved: 'Settings saved.',
+          rotated: 'New key generated — re-open Safari link.',
+          testSent: 'Shutter trigger sent to camera!',
+          testNoCam: 'Trigger sent, but Safari camera does not appear connected.',
+          badUrl: 'Please enter a valid https:// URL.'
+        }
+      };
+
+      var lang = (navigator.language || '').toLowerCase().indexOf('de') === 0 ? 'de' : 'en';
+      var state = {
+        pairCode: '----',
+        pairingUrl: '',
+        companionUrl: 'https://rbklnsk.github.io/klick/',
+        brokerMode: 'auto',
+        relayOnline: false,
+        cameraReady: false,
+        shotCount: 0
+      };
+
+      var els = {
+        btnEn: document.getElementById('btnEn'),
+        btnDe: document.getElementById('btnDe'),
+        statusDot: document.getElementById('statusDot'),
+        statusText: document.getElementById('statusText'),
+        pairBadge: document.getElementById('pairBadge'),
+        openSafariBtn: document.getElementById('openSafariBtn'),
+        copyLinkBtn: document.getElementById('copyLinkBtn'),
+        testBtn: document.getElementById('testBtn'),
+        actionMsg: document.getElementById('actionMsg'),
+        companionUrl: document.getElementById('companionUrl'),
+        brokerMode: document.getElementById('brokerMode'),
+        pairingUrlBox: document.getElementById('pairingUrlBox'),
+        saveBtn: document.getElementById('saveBtn'),
+        rotateBtn: document.getElementById('rotateBtn'),
+        saveMsg: document.getElementById('saveMsg')
+      };
+
+      function t() { return I18N[lang] || I18N.en; }
+
+      function setMsg(el, text, isErr) {
+        el.textContent = text || '';
+        el.className = 'msg' + (isErr ? ' err' : '');
+      }
+
+      function renderTexts() {
+        var s = t();
+        els.btnDe.classList.toggle('active', lang === 'de');
+        els.btnEn.classList.toggle('active', lang === 'en');
+        document.getElementById('subTitle').textContent = s.subTitle;
+        document.getElementById('hConn').textContent = s.hConn;
+        document.getElementById('pLaunch').textContent = s.pLaunch;
+        els.openSafariBtn.textContent = s.openSafari;
+        els.copyLinkBtn.textContent = s.copyLink;
+        els.testBtn.textContent = s.testBtn;
+        document.getElementById('e2eeNote').textContent = s.e2eeNote;
+        document.getElementById('hControls').textContent = s.hControls;
+        document.getElementById('kUp').textContent = s.kUp;
+        document.getElementById('dUp').textContent = s.dUp;
+        document.getElementById('kMid').textContent = s.kMid;
+        document.getElementById('dMid').textContent = s.dMid;
+        document.getElementById('kDn').textContent = s.kDn;
+        document.getElementById('dDn').textContent = s.dDn;
+        document.getElementById('kLong').textContent = s.kLong;
+        document.getElementById('dLong').textContent = s.dLong;
+        document.getElementById('hAdv').textContent = s.hAdv;
+        document.getElementById('lUrl').textContent = s.lUrl;
+        document.getElementById('lBroker').textContent = s.lBroker;
+        document.getElementById('optAuto').textContent = s.optAuto;
+        document.getElementById('lLink').textContent = s.lLink;
+        els.saveBtn.textContent = s.saveBtn;
+        els.rotateBtn.textContent = s.rotateBtn;
+        renderStatus();
+      }
+
+      function renderStatus() {
+        var s = t();
+        els.pairBadge.textContent = 'ID ' + (state.pairCode || '----');
+        els.pairingUrlBox.textContent = state.pairingUrl || '–';
+        if (state.cameraReady) {
+          els.statusDot.className = 'dot live';
+          els.statusText.textContent = s.stCamReady + (state.shotCount > 0 ? ' (#' + state.shotCount + ')' : '');
+        } else if (state.relayOnline) {
+          els.statusDot.className = 'dot';
+          els.statusText.textContent = s.stRelayReady;
+        } else {
+          els.statusDot.className = 'dot err';
+          els.statusText.textContent = (window.Pebble && typeof window.Pebble.sendMessage === 'function')
+            ? s.stOffline
+            : s.stNoBridge;
+        }
+      }
+
+      function applyPayload(p, updateInputs) {
+        if (!p || typeof p !== 'object') return;
+        if (p.resolvedLang === 'de' || p.resolvedLang === 'en') lang = p.resolvedLang;
+        if (p.pairCode) state.pairCode = p.pairCode;
+        if (p.pairingUrl) state.pairingUrl = p.pairingUrl;
+        if (p.companionUrl) state.companionUrl = p.companionUrl;
+        if (p.brokerMode) state.brokerMode = p.brokerMode;
+        state.relayOnline = !!p.relayOnline;
+        state.cameraReady = !!p.cameraReady;
+        state.shotCount = Number(p.shotCount || 0);
+        if (updateInputs) {
+          els.companionUrl.value = state.companionUrl;
+          els.brokerMode.value = state.brokerMode;
+        }
+        renderTexts();
+      }
+
+      function sendPkjs(payload) {
+        if (!window.Pebble || typeof window.Pebble.sendMessage !== 'function') {
+          return Promise.reject(new Error('no_bridge'));
+        }
+        return window.Pebble.sendMessage('pkjs', payload);
+      }
+
+      function refresh(updateInputs) {
+        sendPkjs({ type: 'status' }).then(function (res) {
+          applyPayload(res, updateInputs);
+        }).catch(function () {
+          renderTexts();
+        });
+      }
+
+      els.btnDe.addEventListener('click', function () {
+        lang = 'de';
+        renderTexts();
+        sendPkjs({ type: 'setLanguage', lang: 'de' }).catch(function () {});
+      });
+
+      els.btnEn.addEventListener('click', function () {
+        lang = 'en';
+        renderTexts();
+        sendPkjs({ type: 'setLanguage', lang: 'en' }).catch(function () {});
+      });
+
+      els.openSafariBtn.addEventListener('click', function () {
+        var url = state.pairingUrl;
+        if (!url) return;
+        if (window.Pebble && typeof window.Pebble.openUrl === 'function') {
+          window.Pebble.openUrl(url);
+        } else {
+          window.open(url, '_blank', 'noopener');
+        }
+      });
+
+      els.copyLinkBtn.addEventListener('click', function () {
+        var url = state.pairingUrl;
+        if (!url) return;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(url).then(function () {
+            setMsg(els.actionMsg, t().copied, false);
+          }, function () {
+            setMsg(els.actionMsg, t().copyFail, true);
+          });
+        } else {
+          setMsg(els.actionMsg, t().copyFail, true);
+        }
+      });
+
+      els.testBtn.addEventListener('click', function () {
+        sendPkjs({ type: 'testTrigger' }).then(function (res) {
+          if (res && res.cameraReady) {
+            setMsg(els.actionMsg, t().testSent, false);
+          } else {
+            setMsg(els.actionMsg, t().testNoCam, true);
+          }
+        }).catch(function () {
+          setMsg(els.actionMsg, t().stNoBridge, true);
+        });
+      });
+
+      els.saveBtn.addEventListener('click', function () {
+        var u = (els.companionUrl.value || '').trim();
+        if (!/^https?:\/\//i.test(u)) {
+          setMsg(els.saveMsg, t().badUrl, true);
+          return;
+        }
+        sendPkjs({
+          type: 'saveSettings',
+          companionUrl: u,
+          brokerMode: els.brokerMode.value
+        }).then(function (res) {
+          applyPayload(res, true);
+          setMsg(els.saveMsg, t().saved, false);
+        }).catch(function () {
+          setMsg(els.saveMsg, t().stNoBridge, true);
+        });
+      });
+
+      els.rotateBtn.addEventListener('click', function () {
+        sendPkjs({ type: 'rotateKey' }).then(function (res) {
+          applyPayload(res, true);
+          setMsg(els.saveMsg, t().rotated, false);
+        }).catch(function () {
+          setMsg(els.saveMsg, t().stNoBridge, true);
+        });
+      });
+
+      renderTexts();
+
+      if (window.Pebble && typeof window.Pebble.addEventListener === 'function') {
+        window.Pebble.addEventListener('ready', function () {
+          refresh(true);
+        });
+        window.Pebble.addEventListener('message', function (ev) {
+          var d = ev && (ev.data || ev.message || ev);
+          if (d && d.type === 'statusUpdate' && d.status) {
+            applyPayload(d.status, false);
+          }
+        });
+      }
+      setTimeout(function () { refresh(true); }, 250);
+    })();
+  </script>
+</body>
+</html>
