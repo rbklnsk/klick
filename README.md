@@ -20,7 +20,7 @@ Da es aktuell keine funktionierende iOS-Kamera-App im Pebble App Store gibt (all
 3. **Zero-Install iOS Safari Kamera-PWA (`web/`)** — statische HTTPS-Web-App (z. B. GitHub Pages):
    - Live-Kamera über `getUserMedia()`, Front-/Rückkamera-Umschaltung, Screen Wake Lock.
    - Synchronisierter Countdown-Overlay + Auslöseblitz + optionaler Ton.
-   - Hands-free Multi-Shot-Galerie in IndexedDB + **1-Tipp „In Apple Fotos sichern“** über das native iOS Share Sheet (`navigator.share({ files })`).
+   - Hands-free Multi-Shot-Galerie für die aktuelle Sitzung + **1-Tipp „In Apple Fotos sichern“** über das native iOS Share Sheet (`navigator.share({ files })`, gespeicherte Fotos werden danach automatisch geleert).
 
 ## Steuerung auf der Pebble
 

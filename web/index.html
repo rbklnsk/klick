@@ -595,8 +595,7 @@
       var captureCtx = captureCanvas.getContext('2d');
       var pipCtx = els.pipCanvas.getContext('2d');
 
-      // Photos gallery stored in IndexedDB
-      var db = null;
+      // Session-only in-memory photo gallery (never persists old photos across sessions)
       var photos = []; // [{ id, ts, blob, url, name }]
 
       // ======================================================================
@@ -647,49 +646,15 @@
       });
 
       // ======================================================================
-      // IndexedDB Multi-Shot Photo Storage
+      // Session-Only Multi-Shot Photo Queue
       // ======================================================================
 
-      function openDb() {
-        return new Promise(function (resolve) {
-          if (!window.indexedDB) { resolve(null); return; }
-          var req = indexedDB.open(DB_NAME, 1);
-          req.onupgradeneeded = function (ev) {
-            var d = ev.target.result;
-            if (!d.objectStoreNames.contains(DB_STORE)) {
-              d.createObjectStore(DB_STORE, { keyPath: 'id', autoIncrement: true });
-            }
-          };
-          req.onsuccess = function (ev) {
-            db = ev.target.result;
-            loadPhotos().then(function () { resolve(db); });
-          };
-          req.onerror = function () { resolve(null); };
-        });
-      }
-
-      function loadPhotos() {
-        return new Promise(function (resolve) {
-          if (!db) { resolve(); return; }
-          var tx = db.transaction(DB_STORE, 'readonly');
-          var req = tx.objectStore(DB_STORE).getAll();
-          req.onsuccess = function () {
-            photos.forEach(function (p) { if (p.url) URL.revokeObjectURL(p.url); });
-            var rows = req.result || [];
-            photos = rows.map(function (r) {
-              return {
-                id: r.id,
-                ts: r.ts,
-                name: r.name,
-                blob: r.blob,
-                url: URL.createObjectURL(r.blob)
-              };
-            }).reverse();
-            renderGalleryIndicators();
-            resolve();
-          };
-          req.onerror = function () { resolve(); };
-        });
+      function cleanupLegacyPhotoDb() {
+        try {
+          if (window.indexedDB && typeof indexedDB.deleteDatabase === 'function') {
+            indexedDB.deleteDatabase(DB_NAME);
+          }
+        } catch (e) {}
       }
 
       function savePhotoBlob(blob) {
@@ -698,33 +663,35 @@
         var name = 'Klick_' + now.getFullYear() + p2(now.getMonth() + 1) + p2(now.getDate()) +
           '_' + p2(now.getHours()) + p2(now.getMinutes()) + p2(now.getSeconds()) + '.jpg';
 
-        return new Promise(function (resolve) {
-          var entry = { ts: Date.now(), name: name, blob: blob };
-          if (!db) {
-            entry.id = Date.now();
-            entry.url = URL.createObjectURL(blob);
-            photos.unshift(entry);
-            renderGalleryIndicators();
-            resolve(photos.length);
-            return;
+        var entry = {
+          id: Date.now() + Math.floor(Math.random() * 10000),
+          ts: Date.now(),
+          name: name,
+          blob: blob,
+          url: URL.createObjectURL(blob)
+        };
+        photos.unshift(entry);
+        renderGalleryIndicators();
+        return Promise.resolve(photos.length);
+      }
+
+      function removePhotos(list) {
+        if (!list || list.length === 0) return;
+        var ids = {};
+        list.forEach(function (p) { ids[p.id] = true; });
+        photos = photos.filter(function (p) {
+          if (ids[p.id]) {
+            if (p.url) URL.revokeObjectURL(p.url);
+            return false;
           }
-          var tx = db.transaction(DB_STORE, 'readwrite');
-          var req = tx.objectStore(DB_STORE).add(entry);
-          req.onsuccess = function (ev) {
-            entry.id = ev.target.result;
-            entry.url = URL.createObjectURL(blob);
-            photos.unshift(entry);
-            renderGalleryIndicators();
-            resolve(photos.length);
-          };
-          req.onerror = function () {
-            entry.id = Date.now();
-            entry.url = URL.createObjectURL(blob);
-            photos.unshift(entry);
-            renderGalleryIndicators();
-            resolve(photos.length);
-          };
+          return true;
         });
+        renderGalleryIndicators();
+        renderGalleryModal();
+        if (photos.length === 0) {
+          els.galleryModal.classList.remove('visible');
+        }
+        sendCtrlToWatch({ t: 'cam_hello', facing: facing, shots: photos.length });
       }
 
       function deletePhotoById(id) {
@@ -733,23 +700,19 @@
           if (photos[idx].url) URL.revokeObjectURL(photos[idx].url);
           photos.splice(idx, 1);
         }
-        if (db) {
-          var tx = db.transaction(DB_STORE, 'readwrite');
-          tx.objectStore(DB_STORE).delete(id);
-        }
         renderGalleryIndicators();
         renderGalleryModal();
+        sendCtrlToWatch({ t: 'cam_hello', facing: facing, shots: photos.length });
       }
 
-      function clearAllPhotos() {
+      function clearAllPhotos(notifyWatch) {
         photos.forEach(function (p) { if (p.url) URL.revokeObjectURL(p.url); });
         photos = [];
-        if (db) {
-          var tx = db.transaction(DB_STORE, 'readwrite');
-          tx.objectStore(DB_STORE).clear();
-        }
         renderGalleryIndicators();
         renderGalleryModal();
+        if (notifyWatch !== false) {
+          sendCtrlToWatch({ t: 'cam_hello', facing: facing, shots: 0 });
+        }
       }
 
       function renderGalleryIndicators() {
@@ -794,24 +757,27 @@
 
       function sharePhotos(list) {
         if (!list || list.length === 0) return;
-        var files = list.map(function (p) {
+        var batch = list.slice();
+        var files = batch.map(function (p) {
           return new File([p.blob], p.name, { type: 'image/jpeg', lastModified: p.ts });
         });
         // Native iOS Safari Share Sheet -> "X Bilder sichern" directly to Apple Photos!
         if (navigator.share && (!navigator.canShare || navigator.canShare({ files: files }))) {
-          navigator.share({ files: files, title: 'Klick Fotos' }).then(function () {
-            showToast('Geteilt / in Fotos gesichert');
+          navigator.share({ files: files }).then(function () {
+            removePhotos(batch);
+            showToast('In Fotos gesichert');
           }).catch(function (err) {
             if (err && err.name === 'AbortError') return;
-            downloadFallback(list);
+            downloadFallback(batch);
           });
         } else {
-          downloadFallback(list);
+          downloadFallback(batch);
         }
       }
 
       function downloadFallback(list) {
-        list.forEach(function (p) {
+        var batch = list.slice();
+        batch.forEach(function (p) {
           var a = document.createElement('a');
           a.href = p.url;
           a.download = p.name;
@@ -819,7 +785,8 @@
           a.click();
           a.remove();
         });
-        showToast(list.length + ' Foto(s) heruntergeladen');
+        removePhotos(batch);
+        showToast(batch.length + ' Foto(s) heruntergeladen');
       }
 
       // ======================================================================
@@ -1270,34 +1237,44 @@
         });
       });
 
-      window.addEventListener('beforeunload', function () {
+      function teardownSession() {
         sendCtrlToWatch({ t: 'cam_bye' });
         stopCamera();
-      });
+        clearAllPhotos(false);
+      }
 
-      // Boot sequence
-      openDb().then(function () {
-        var hasPairing = loadPairing();
-        if (hasPairing) {
-          connectRelay();
-          // Attempt immediate camera start (works seamlessly if permission was granted)
-          if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
-            startCamera().catch(function () {
-              // iOS Safari may require a user tap on first visit
-              els.pairInputWrap.style.display = 'none';
-              els.setupDesc.textContent = 'Gekoppelt mit ID ' + channel.pairCode + '. Tippe unten, um die iPhone-Kamera freizugeben.';
-              els.setupModal.classList.add('visible');
-            });
-          } else {
-            els.pairInputWrap.style.display = 'none';
-            els.setupErr.textContent = 'Kamera-API benötigt HTTPS (in Safari über https:// öffnen).';
-            els.setupModal.classList.add('visible');
-          }
-        } else {
-          els.pairInputWrap.style.display = 'block';
-          els.setupModal.classList.add('visible');
+      window.addEventListener('beforeunload', teardownSession);
+      window.addEventListener('pagehide', teardownSession);
+      window.addEventListener('pageshow', function (ev) {
+        if (ev && ev.persisted) {
+          clearAllPhotos(false);
         }
       });
+
+      // Boot sequence: always start with a fresh empty gallery & wipe legacy IndexedDB cache
+      cleanupLegacyPhotoDb();
+      renderGalleryIndicators();
+
+      var hasPairing = loadPairing();
+      if (hasPairing) {
+        connectRelay();
+        // Attempt immediate camera start (works seamlessly if permission was granted)
+        if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+          startCamera().catch(function () {
+            // iOS Safari may require a user tap on first visit
+            els.pairInputWrap.style.display = 'none';
+            els.setupDesc.textContent = 'Gekoppelt mit ID ' + channel.pairCode + '. Tippe unten, um die iPhone-Kamera freizugeben.';
+            els.setupModal.classList.add('visible');
+          });
+        } else {
+          els.pairInputWrap.style.display = 'none';
+          els.setupErr.textContent = 'Kamera-API benötigt HTTPS (in Safari über https:// öffnen).';
+          els.setupModal.classList.add('visible');
+        }
+      } else {
+        els.pairInputWrap.style.display = 'block';
+        els.setupModal.classList.add('visible');
+      }
     })();
   </script>
 </body>
