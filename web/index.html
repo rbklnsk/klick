@@ -561,6 +561,9 @@
       var channel = null;
       var mqttClient = null;
       var mediaStream = null;
+      var imageCapture = null;
+      var photoMaxDims = null;
+      var capturing = false;
       var wakeLock = null;
       var audioCtx = null;
 
@@ -865,6 +868,8 @@
 
       function stopCamera() {
         cameraActive = false;
+        imageCapture = null;
+        photoMaxDims = null;
         if (mediaStream) {
           mediaStream.getTracks().forEach(function (t) { t.stop(); });
           mediaStream = null;
@@ -874,8 +879,20 @@
       async function startCamera() {
         stopCamera();
         var wantMode = facing === 1 ? 'user' : 'environment';
+        // Request full 4:3 sensor resolution (matches iPhone's native 12/48 MP photo sensor instead of 16:9 4K video)
+        var isPortrait = window.innerHeight > window.innerWidth;
         var tries = [
+          {
+            video: {
+              facingMode: { exact: wantMode },
+              width: { ideal: isPortrait ? 3024 : 4032 },
+              height: { ideal: isPortrait ? 4032 : 3024 },
+              aspectRatio: { ideal: isPortrait ? (3 / 4) : (4 / 3) }
+            },
+            audio: false
+          },
           { video: { facingMode: { exact: wantMode }, width: { ideal: 4032 }, height: { ideal: 3024 } }, audio: false },
+          { video: { facingMode: { ideal: wantMode }, width: { ideal: 4032 }, height: { ideal: 3024 } }, audio: false },
           { video: { facingMode: { ideal: wantMode }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false },
           { video: { facingMode: wantMode }, audio: false },
           { video: true, audio: false }
@@ -891,6 +908,45 @@
         }
         if (!mediaStream) {
           throw lastErr || new Error('Kamera konnte nicht gestartet werden.');
+        }
+
+        var track = mediaStream.getVideoTracks()[0];
+        if (track) {
+          // If the camera advertises a larger native 4:3 resolution via getCapabilities(), upgrade to it
+          try {
+            if (typeof track.getCapabilities === 'function' && typeof track.applyConstraints === 'function') {
+              var caps = track.getCapabilities();
+              var cur = typeof track.getSettings === 'function' ? track.getSettings() : {};
+              var maxW = caps && caps.width && caps.width.max ? caps.width.max : 0;
+              var maxH = caps && caps.height && caps.height.max ? caps.height.max : 0;
+              var curPx = (cur.width || 0) * (cur.height || 0);
+              if (maxW && maxH && (maxW * maxH) > curPx) {
+                await track.applyConstraints({
+                  width: { ideal: maxW },
+                  height: { ideal: maxH }
+                }).catch(function () {});
+              }
+            }
+          } catch (e) {}
+
+          // Initialize native ImageCapture API (Safari iOS 18.4+ / iOS 26+ uses AVCapturePhotoOutput!)
+          try {
+            if (typeof window.ImageCapture === 'function') {
+              imageCapture = new window.ImageCapture(track);
+              if (typeof imageCapture.getPhotoCapabilities === 'function') {
+                imageCapture.getPhotoCapabilities().then(function (pcaps) {
+                  if (pcaps && pcaps.imageWidth && pcaps.imageHeight && pcaps.imageWidth.max && pcaps.imageHeight.max) {
+                    photoMaxDims = {
+                      imageWidth: pcaps.imageWidth.max,
+                      imageHeight: pcaps.imageHeight.max
+                    };
+                  }
+                }).catch(function () {});
+              }
+            }
+          } catch (e) {
+            imageCapture = null;
+          }
         }
 
         els.video.srcObject = mediaStream;
@@ -921,46 +977,100 @@
         els.cdOverlay.classList.remove('visible');
       }
 
+      function measureBlobDimensions(blob) {
+        return new Promise(function (resolve) {
+          var url = URL.createObjectURL(blob);
+          var img = new Image();
+          img.onload = function () {
+            URL.revokeObjectURL(url);
+            resolve({ w: img.naturalWidth || 0, h: img.naturalHeight || 0 });
+          };
+          img.onerror = function () {
+            URL.revokeObjectURL(url);
+            resolve({ w: 0, h: 0 });
+          };
+          img.src = url;
+        });
+      }
+
+      async function takeNativeStillPhoto() {
+        if (!imageCapture || typeof imageCapture.takePhoto !== 'function') return null;
+        // 1. Try requesting maximum native sensor photo dimensions (e.g. 12 MP 4032x3024 or higher)
+        if (photoMaxDims) {
+          try {
+            var bMax = await imageCapture.takePhoto(photoMaxDims);
+            if (bMax && bMax.size > 0) return bMax;
+          } catch (e) {}
+        }
+        // 2. Fallback: native takePhoto() with default full-sensor preset
+        try {
+          var bDef = await imageCapture.takePhoto();
+          if (bDef && bDef.size > 0) return bDef;
+        } catch (e) {}
+        return null;
+      }
+
       async function capturePhotoNow() {
         hideCountdown();
+        if (capturing) return;
         if (!cameraActive || !els.video.videoWidth || !els.video.videoHeight) {
           sendCtrlToWatch({ t: 'capture_err' });
           showToast('Kamera nicht bereit');
           return;
         }
 
+        capturing = true;
         // Visual flash + crisp shutter click sound
         els.flashOverlay.classList.add('flash');
         setTimeout(function () { els.flashOverlay.classList.remove('flash'); }, 80);
         playTone(1320, 45, 0.22);
 
         try {
-          var vw = els.video.videoWidth;
-          var vh = els.video.videoHeight;
-          captureCanvas.width = vw;
-          captureCanvas.height = vh;
-          captureCtx.save();
-          if (facing === 1) {
-            captureCtx.translate(vw, 0);
-            captureCtx.scale(-1, 1);
-          }
-          captureCtx.drawImage(els.video, 0, 0, vw, vh);
-          captureCtx.restore();
+          var blob = null;
+          var usedNative = false;
+          var w = 0;
+          var h = 0;
 
-          var blob = await new Promise(function (resolve, reject) {
-            captureCanvas.toBlob(function (b) {
-              if (b) resolve(b);
-              else reject(new Error('toBlob failed'));
-            }, 'image/jpeg', 0.94);
-          });
+          // Prefer native AVCapturePhotoOutput still photo (full sensor resolution + Apple ISP + EXIF)
+          blob = await takeNativeStillPhoto();
+          if (blob) {
+            usedNative = true;
+            var dims = await measureBlobDimensions(blob);
+            w = dims.w;
+            h = dims.h;
+          } else {
+            // Fallback: capture full-resolution live video frame via canvas
+            w = els.video.videoWidth;
+            h = els.video.videoHeight;
+            captureCanvas.width = w;
+            captureCanvas.height = h;
+            captureCtx.save();
+            if (facing === 1) {
+              captureCtx.translate(w, 0);
+              captureCtx.scale(-1, 1);
+            }
+            captureCtx.drawImage(els.video, 0, 0, w, h);
+            captureCtx.restore();
+
+            blob = await new Promise(function (resolve, reject) {
+              captureCanvas.toBlob(function (b) {
+                if (b) resolve(b);
+                else reject(new Error('toBlob failed'));
+              }, 'image/jpeg', 0.95);
+            });
+          }
 
           var count = await savePhotoBlob(blob);
           sendCtrlToWatch({ t: 'captured', shots: count });
-          showToast('Foto #' + count + ' aufgenommen (' + vw + '×' + vh + ')', 2000);
+          var mp = (w && h) ? ((w * h) / 1000000).toFixed(1) + ' MP' : '';
+          var info = (w && h) ? (w + '×' + h + ' · ' + mp + (usedNative ? ' · Foto' : '')) : '';
+          showToast('Foto #' + count + (info ? ' (' + info + ')' : ''), 2600);
         } catch (err) {
           console.error('Capture failed:', err);
           sendCtrlToWatch({ t: 'capture_err' });
           showToast('Aufnahme fehlgeschlagen');
+        } finally {
+          capturing = false;
         }
       }
 
